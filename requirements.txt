@@ -1,0 +1,2 @@
+# Optional plotting dependency; classification and smoke check use only the standard library.
+matplotlib

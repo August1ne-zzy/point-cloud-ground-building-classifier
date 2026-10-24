@@ -24,6 +24,20 @@ This is a hand-written rule-based method, rather than a trained machine-learning
 | `display.py` | Plot labeled points with Matplotlib |
 | `test_data/` | Example output images; the original elevation inputs are not included |
 | `readme.txt` | Original Japanese usage notes |
+| `examples/` | Generated runnable grid and instructions |
+| `scripts/smoke_check.py` | Standard-library check of both classifiers |
+| `requirements.txt` | Optional plotting dependency |
+| `.github/workflows/smoke.yml` | Automated synthetic check |
+
+## Quick start: no external dataset needed
+
+```bash
+python scripts/smoke_check.py
+```
+
+The included [synthetic 7 × 7 grid](examples/synthetic-grid.dat) runs through both original classifiers. Expected output is 40 ground points and 9 building points. The check uses only Python's standard library and verifies every coordinate, height, and label. It has been run locally with Python 3.12; GitHub Actions runs the same check on pushes and pull requests.
+
+This is a smoke check on generated data, not a measured accuracy result. See [example instructions](examples/README.md) for manual commands and optional plotting.
 
 ## Usage
 
@@ -79,7 +93,6 @@ The source retains team and contributor annotations from the original coursework
 
 ## Possible next improvements
 
-- Add a small redistributable or synthetic input dataset.
 - Validate arguments and fail clearly on invalid input.
 - Separate reusable classification functions from command-line execution.
 - Add labeled evaluation data and report measured results.
