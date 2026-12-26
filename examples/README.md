@@ -30,4 +30,4 @@ python -m pip install -r requirements.txt
 python display.py classified.txt result.png
 ```
 
-The original plotting script is preserved. Plotting has not been verified by this smoke check.
+The plotting command uses the same CLI as the classifier. Run the separate plotting tests with python -m unittest tests.test_plotting after installing Matplotlib.

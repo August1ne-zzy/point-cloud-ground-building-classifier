@@ -1,8 +1,9 @@
-"""Run both original classifiers against a small synthetic grid."""
-from pathlib import Path
+"""Check both historical CLI names against a fixed synthetic expectation."""
+
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,11 +22,17 @@ def main():
             output = Path(directory) / (Path(name).stem + ".txt")
             result = subprocess.run(
                 [sys.executable, str(ROOT / name), str(sample), str(output)],
-                cwd=ROOT, capture_output=True, text=True, timeout=20,
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=False,
             )
             if result.returncode:
                 raise RuntimeError(f"{name} failed: {result.stdout}\n{result.stderr}")
-            rows = [line.split() for line in output.read_text(encoding="utf-8").splitlines()]
+            rows = [
+                line.split() for line in output.read_text(encoding="utf-8").splitlines()
+            ]
             if len(rows) != 49 or any(len(row) != 4 for row in rows):
                 raise RuntimeError(f"{name}: unexpected output shape")
             actual = {}
@@ -35,8 +42,12 @@ def main():
                 if key in actual:
                     raise RuntimeError(f"{name}: duplicate point {key}")
                 actual[key] = (z, int(row[3]))
+            if list(actual) != list(expected):
+                raise RuntimeError(f"{name}: point order changed")
             if actual != expected:
-                raise RuntimeError(f"{name}: labels or coordinates differ from synthetic expectation")
+                raise RuntimeError(
+                    f"{name}: labels or coordinates differ from synthetic expectation"
+                )
             print(f"PASS {name}: 49 points, 40 ground, 9 building")
     print("Synthetic smoke check passed; this is not an accuracy benchmark.")
 

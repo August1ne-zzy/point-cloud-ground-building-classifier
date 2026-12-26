@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'">
+<title>地面判定と欠測点の補完</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f1;color:#153a35;font:15px/1.65 "Segoe UI","Microsoft YaHei UI","Yu Gothic UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1160px;padding:27px 32px 40px;margin:auto}
+h1,h2,p{margin:0}h1{font-size:clamp(22px,3vw,32px);line-height:1.4;letter-spacing:-.02em}h2{font-size:19px;font-weight:600}
+header,.row,.task,.q,.head,.nav,.steps,.legend{display:flex;align-items:center;gap:10px}
+header,.head,.steps{justify-content:space-between}
+p,.legend,small{color:#526c66}small{font-size:12px}header{align-items:start}
+.kicker{letter-spacing:.15em;font-weight:650;color:#0c7060;font-size:11px}
+#intro{margin:8px 0 20px;max-width:70em}
+button,select,input{font:inherit;accent-color:#146d5c}button,select{color:inherit;cursor:pointer;background:#fff;border:1px solid #c6d6cf;padding:7px 13px;border-radius:8px}button:hover{border-color:#136251}button:disabled{opacity:.45;cursor:default}
+#lang{font-size:13px;white-space:nowrap}button.primary{background:#126553;color:#fff;border-color:#126553}
+input{margin:0;min-width:0}#settings{border-top:1px solid #cad9d2;border-bottom:1px solid #cad9d2;padding:15px 0;margin-bottom:18px;flex-wrap:wrap}
+#settings label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#basis{flex:1 1 240px;font-size:13px}
+.nav{justify-content:space-between;margin:12px 0;flex-wrap:wrap}
+#step{flex:1}#progress{min-width:70px;text-align:center;font-weight:600}#current{max-width:210px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.card{background:#fff;border:1px solid #d8e3dd;padding:20px;border-radius:14px;min-width:0}
+.cells{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:16px 0}
+.cell{padding:10px 2px;display:flex;flex-direction:column;align-items:center;background:#eff3f3;border:1.5px solid transparent;position:relative;color:#58706f}
+.cell.g{background:#ccefe2;color:#085747}.cell.b{background:#ffe0bc;color:#873c0c}
+.cell.blank{background:repeating-linear-gradient(135deg,#f6f6f6 0 7px,#e7ebe9 7px 9px);color:#66726f}
+.cell strong{font-size:18px;line-height:1.2}.cell span{font-size:13px;line-height:1.6;white-space:nowrap}
+.cell.curr{border-color:currentColor;box-shadow:inset 0 0 0 1px currentColor}
+.cell.selected:after{content:"";position:absolute;bottom:3px;left:38%;width:24%;height:3px;background:currentColor;border-radius:4px}
+.q{min-height:32px;gap:6px;flex-wrap:wrap}
+.q span{font-size:12px;font-weight:600;min-width:5.4em}
+.q b{border-radius:5px;display:inline-flex;font-weight:600;align-items:center;justify-content:center;width:25px;height:25px;font-size:13px;background:#d5f2e7;color:#085747}.q.build b{background:#ffe0bc;color:#873c0c}
+.effect{margin:10px 0;padding-top:10px;border-top:1px solid #e2ebe6;font-size:14px;min-height:3.6em}
+.claim{padding:10px 12px;background:#f3f6f4;color:#203f3a;border-radius:8px;font-size:13px;min-height:4.8em}
+.summary{margin-top:18px;display:grid;grid-template-columns:1fr auto;gap:18px;padding:22px;border-radius:14px;background:#133f39;color:white}
+.summary p,.summary small{color:#c8e6dc}.summary h2{font-size:21px}
+.summary label{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.summary input{accent-color:#a8efd8}
+.summary button{font-size:13px;padding:4px 10px;background:transparent;color:#fff;border-color:#8caca1}
+.summary strong{display:block;font-size:30px;line-height:1.3}.totals{display:flex;gap:26px;align-items:center}.totals>div{min-width:78px}
+#explanation{margin-top:10px;font-size:14px}
+footer{margin-top:16px;font-size:13px;color:#546a66}
+@media(max-width:840px){main{padding:18px}.card{padding:13px}.grid{gap:10px}.head h2{font-size:16px}.cells{gap:4px}.cell span{font-size:12px}.summary{grid-template-columns:1fr}}
+@media(max-width:680px){.grid{grid-template-columns:1fr}.cell{padding:6px 1px 10px}.cell span{font-size:13px}.nav{gap:7px}.nav button{font-size:13px;padding:7px 10px}.nav input{order:5;flex-basis:100%}main{padding:12px}.kicker{font-size:10px}#settings label{width:100%}select{width:100%}.summary{padding:16px}#width{flex:1}.totals{justify-content:space-around}.effect,.claim{min-height:auto}.row{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<main>
+<header><div><div class="kicker">POINT CLOUD &nbsp; / &nbsp; QUEUE STUDY</div><h1 id="title"></h1></div><button id="lang" type="button">中文</button></header>
+<p id="intro"></p>
+<div class="task" id="settings">
+<label><b id="opt"></b><select id="method"><option value="bridge"></option><option value="four"></option><option value="eight" selected></option></select></label>
+<p id="basis"></p>
+</div>
+<div class="nav">
+<button id="prev"></button><span id="progress" aria-live="polite"></span>
+<input type="range" id="step" min="0" max="8" value="4" step="1">
+<button class="primary" id="next"></button><button id="finish"></button>
+</div>
+<div class="grid" id="boards"></div>
+<div class="summary">
+ <div>
+ <h2 id="extra"></h2>
+ <label><span id="wide"></span><input id="width" type="range" min="4" max="244" step="1" value="4"><button id="small"></button><button id="large"></button></label>
+ <p id="explanation"></p>
+ </div>
+ <div class="totals" aria-live="polite">
+ <div><strong id="n"></strong><small id="ncap"></small></div>
+ <div><strong id="dist"></strong><small id="dcap"></small></div>
+ </div>
+</div>
+<footer id="foot"></footer>
+</main>
+<script>
+"use strict";
+const get=id=>document.getElementById(id);
+let jp=true,chosen=6;
+const tr=(zh,ja)=>jp?ja:zh;
+const nameOf=i=>String.fromCharCode(65+i);
+const number=x=>Number(x.toFixed(3)).toString();
+function simulate(w,method,trace=false){
+ const n=2*w;
+ const z=Array(n).fill(22),labels=Array(n).fill(-1),p=Array(n).fill(-1),events=[];
+ z[0]=z[w]=z[w+1]=20;
+ const obs4=[0,2,w+1],obs8=[...obs4,w,w+2],pool=method==="four"?obs4:obs8;
+ z[1]=method==="bridge"?20.75:method==="none"?null:pool.reduce((s,j)=>s+z[j],0)/pool.length;
+ if(z[1]===null)labels[1]=0;
+ const q=[[0],[]];labels[0]=1;
+ const snap=(i,newly)=>{if(trace)events.push({active:i,labels:labels.slice(),parent:p.slice(),q:q.map(v=>v.slice()),newly});};
+ snap(-1,[0]);
+ while(q[0].length||q[1].length){
+  for(let cat=0;cat<2;cat++)while(q[cat].length){
+   const i=q[cat].shift(),x=i%w,created=[];
+   for(const j of [x+1<w?i+1:-1,x?i-1:-1,i<w?i+w:-1,i>=w?i-w:-1]){
+     if(j<0||labels[j]!==-1)continue;
+     p[j]=i;const isRoof=z[j]-z[i]>=(labels[i]===1?1.3:-.95);
+     labels[j]=isRoof?3:1;
+     q[Number(isRoof)].push(j);created.push(j);
+   }
+   snap(i,created);
+  }
+ }
+ return {z,labels,p,events};
+}
+function comparison(width,method){
+ const a=simulate(width,method),b=simulate(width,"none");
+ let count=0,far=0;
+ for(let i=0;i<2*width;i++)if(i!==1&&a.labels[i]!==b.labels[i]){
+  count++;far=Math.max(far,Math.abs(i%width-1),Math.floor(i/width));
+ }
+ return {count,far};
+}
+function title(k){return k===1?tr("地面","地面"):k===3?tr("建筑","建物"):k===0?tr("缺测","欠測"):tr("待判","未定");}
+function reason(sim,f,i){
+ const j=f.parent[i],target=nameOf(i);
+ if(f.labels[i]===0)return tr("B 留空，不接收也不转发标签。","B は欠測のままです。判定を受け取らず、次の点にも伝えません。");
+ if(f.labels[i]<0)return target+tr(" 尚未被任何邻点标记。"," はまだ隣接点から判定を受けていません。");
+ if(i===0)return tr("A 是起点。投票范围内只有高度 20，取最先读到的 A。","A が始点です。対象範囲内で票が入った高さは 20 だけで、最初に読んだ A を使います。");
+ const rise=sim.z[i]-sim.z[j],threshold=f.labels[j]===1?1.3:-.95;
+ return nameOf(j)+" → "+target+"　"+number(sim.z[i])+" − "+number(sim.z[j])+" = "+number(rise)+(rise>=threshold?" ≥ ":" < ")+threshold+"　"+tr("判为","判定は")+title(f.labels[i])+"。"+(target==="B"&&get("method").value==="four"?tr("比较时用未取整的均值。","比較には丸める前の平均を使います。"):"");
+}
+function drawBoard(sim,index){
+ const t=Math.min(+get("step").value,sim.events.length-1),f=sim.events[t];
+ const slots=f.labels.map((v,i)=>{
+  const src=i===0?tr("起点","始点"):f.parent[i]>=0?({1:"→ ",4:"↓ ","-4":"↑ ","-1":"← "})[f.parent[i]-i]+nameOf(f.parent[i]):"—";
+  return '<button data-id="'+i+'" aria-pressed="'+(i===chosen)+'" class="cell '+(v===1?"g":v===3?"b":v===0?"blank":"")+(i===f.active?" curr":"")+(i===chosen?" selected":"")+'"><strong>'+nameOf(i)+'</strong><span>'+(sim.z[i]===null?"—":number(sim.z[i]))+'</span><span>'+title(v)+'</span><span>'+src+'</span></button>';
+ }).join("");
+ const header=index?tr("B 保持缺测","B を欠測のままにする"):tr("补入 B","B を補う");
+ const phase=t?tr("展开 ","展開 ")+nameOf(f.active):tr("起点入队","始点を登録");
+ const event=t?f.newly.length?tr("首次判定 ","初めて判定 ")+f.newly.map(v=>nameOf(v)+" "+title(f.labels[v])).join(" · "):tr("没有新的待判邻点。","新しく判定する隣接点はありません。"):tr("A 先标记为地面。","A を地面とします。");
+ const qline=(q,cap,css)=>'<div class="q '+css+'"><span>'+cap+'</span>'+(q.length?q.map(i=>"<b>"+nameOf(i)+"</b>").join(""):"—")+"</div>";
+ return '<section class="card"><div class="head"><h2>'+header+'</h2><small>'+tr("已展开 ","展開済み ")+t+" / "+(sim.events.length-1)+'</small></div><div class="cells">'+slots+'</div>'+qline(f.q[0],tr("地面队列","地面キュー"),"")+qline(f.q[1],tr("建筑队列","建物キュー"),"build")+'<div class="effect"><b>'+phase+'</b>　'+event+'</div><div class="claim">'+reason(sim,f,chosen)+'</div></section>';
+}
+function draw(){
+ const method=get("method").value,t=+get("step").value;
+ const data=[simulate(4,method,true),simulate(4,"none",true)];
+ get("progress").textContent=t+" / 8";
+ get("prev").disabled=t<=0;get("next").disabled=get("finish").disabled=t>=8;
+ get("boards").innerHTML=data.map(drawBoard).join("");
+ get("basis").textContent=method==="bridge"?tr("让 B 高出 A 0.75。B 到 C 再升 1.25，低于地面转为建筑的阈值 1.3。","A から B へは 0.75、B から C へは 1.25 上がります。どちらも閾値 1.3 未満です。"):
+  (method==="four"?"(20 + 22 + 20) / 3 ≈ 20.667":"(20 + 22 + 20 + 20 + 22) / 5 = 20.8")+tr("。B 在边缘，只取格网内有高度的邻点。","。B は端にあり、格子内の高さが分かる点だけで補います。");
+ const w=+get("width").value,res=comparison(w,method);
+ get("wide").textContent=tr("每排 ","各行 ")+w+tr(" 格"," 列");
+ get("n").textContent=res.count+" / "+(2*w-1);get("dist").textContent=res.count?res.far:"—";
+ get("explanation").textContent=res.count?
+  tr("只向右延长高度 22 的平台。高差同为 0 时，从地面过来会保持地面，从建筑过来会保持建筑。","高さ 22 の面を右に延ばします。高低差が 0 でも、地面から伝われば地面、建物からなら建物のままです。"):
+  tr("B 到 C 上升约 1.333，已达到 1.3。现在两边都把平台判为建筑。","B から C へ約 1.333 上がり、閾値 1.3 以上です。両方とも平らな部分を建物と判定します。");
+}
+function language(){
+ document.documentElement.lang=jp?"ja":"zh-Hans";
+ const text={lang:tr("日本語","中文"),title:tr("一个补点怎样改变整片判定","補った 1 点が周囲の判定を変える仕組み"),
+ intro:tr("两条队列按地面、建筑轮流处理，每次只看四邻。先到的邻点决定标签。粗框是刚展开的点，箭头指向判定来源。点选格子可比较高差。","地面と建物のキューを順に処理し、上下左右のうち最初に到達した点が判定を決めます。太枠は展開した点、矢印は判定元です。各マスを選ぶと高低差を比較できます。"),
+ opt:tr("B 的估高","B の推定値"),prev:tr("上一步","戻る"),next:tr("下一步","次へ"),finish:tr("看到最后","最後へ"),
+ extra:tr("延长平台后，比较最终标签","平らな部分を延ばして最終判定を比較"),
+ ncap:tr("改判数 / 共同已知点数","変化 / 共通の既知点"),dcap:tr("最远格距","最遠の格子距離"),
+ small:tr("4 格","4 列"),large:tr("244 格","244 列"),
+ foot:tr("课程项目 team.orange 的普通模式示例。使用生成式 AI 辅助制作的合成格网。两边按各自的展开次数同步。步数相同也可能轮到不同点。下方按全部队列处理完后的结果统计，不含 B。此处比较的是判定前补点对结果的影响，不代表真实地形上的分类精度。","team.orange の地面判定（plain モード）を、生成 AI を活用して作成した合成格子で示しています。左右はそれぞれの展開回数をそろえています。同じ回数でも対象点は異なります。下段は全処理後の結果で B を除きます。判定前に標高を補う影響を比較しています。実際の地形での正解率は評価していません。")};
+ for(const [id,s] of Object.entries(text))get(id).textContent=s;
+ document.title=text.title;
+ get("step").setAttribute("aria-label",tr("展开步数","展開回数"));
+ [...get("method").options].forEach((o,i)=>o.textContent=[tr("演示值 20.75","例 20.75"),tr("四方向均值","4 近傍の平均"),tr("八方向均值","8 近傍の平均")][i]);
+ draw();
+}
+get("method").onchange=draw;
+get("step").oninput=draw;get("width").oninput=draw;
+get("lang").onclick=()=>{jp=!jp;language();};
+get("boards").onclick=e=>{const b=e.target.closest("button[data-id]");if(!b)return;
+ const column=[...get("boards").children].indexOf(b.closest("section"));
+ chosen=Number(b.dataset.id);draw();get("boards").children[column].querySelectorAll("button")[chosen].focus({preventScroll:true});};
+for(const s of ["next","prev","finish"])get(s).onclick=()=>{get("step").value=s==="finish"?8:+get("step").value+(s==="next"?1:-1);draw();};
+for(const s of ["small","large"])get(s).onclick=()=>{get("width").value=s==="small"?4:244;draw();};
+language();
+</script>
+</body>
+</html>
